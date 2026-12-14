@@ -1,0 +1,51 @@
+{
+  "name": "nexo",
+  "private": true,
+  "version": "0.2.0",
+  "description": "NEXO (versão pessoal): organização local-first com sincronização por servidor próprio",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "start": "tsx server/src/index.ts",
+    "server:dev": "tsx watch server/src/index.ts",
+    "create-user": "tsx server/src/cli/create-user.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.server.json"
+  },
+  "dependencies": {
+    "@fontsource-variable/source-sans-3": "^5.0.0",
+    "@fontsource-variable/source-serif-4": "^5.0.0",
+    "@hono/node-server": "^1.13.0",
+    "@node-rs/argon2": "^2.0.0",
+    "better-sqlite3": "^12.0.0",
+    "dexie": "^4.0.0",
+    "dexie-react-hooks": "^1.1.7",
+    "hono": "^4.6.0",
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-hook-form": "^7.54.0",
+    "react-router-dom": "^7.0.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
+    "@types/better-sqlite3": "^7.6.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "fake-indexeddb": "^6.0.0",
+    "tailwindcss": "^4.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.8.0",
+    "vite": "^7.0.0",
+    "vite-plugin-pwa": "^1.0.0",
+    "vitest": "^3.2.0"
+  }
+}

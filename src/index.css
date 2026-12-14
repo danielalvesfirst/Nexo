@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+/* Papel e tinta: cores como variáveis, trocadas por tema (claro/escuro). A cor de marca-texto marca o que importa. */
+@theme inline {
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-sunk: var(--sunk);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-mark: var(--mark);
+  --color-mark-ink: var(--mark-ink);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --font-sans: "Source Sans 3 Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Source Serif 4 Variable", ui-serif, Georgia, serif;
+}
+
+:root {
+  color-scheme: light;
+  --paper: #f6f7f9;
+  --surface: #ffffff;
+  --sunk: #eceff4;
+  --ink: #14213d;
+  --ink-2: #3e4a64;
+  --ink-3: #5f6a82;
+  --line: #d5dbe6;
+  --line-strong: #b4bdd0;
+  --mark: #ffe14d;
+  --mark-ink: #14213d;
+  --accent: #14213d;
+  --accent-ink: #ffffff;
+  --ok: #17794f;
+  --warn: #8a5a00;
+  --bad: #b42318;
+  --hl-band: color-mix(in srgb, #ffe14d 85%, transparent);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0e131c;
+  --surface: #151c29;
+  --sunk: #1b2434;
+  --ink: #e8ecf4;
+  --ink-2: #b4bdd0;
+  --ink-3: #8f9ab2;
+  --line: #263044;
+  --line-strong: #3a475f;
+  --mark: #ffe14d;
+  --mark-ink: #14213d;
+  --accent: #ffe14d;
+  --accent-ink: #14213d;
+  --ok: #4cc38a;
+  --warn: #f0b429;
+  --bad: #ff7b6b;
+  --hl-band: color-mix(in srgb, #ffe14d 28%, transparent);
+}
+
+html {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 1.55;
+  -webkit-text-size-adjust: 100%;
+  text-rendering: optimizeLegibility;
+}
+body { min-height: 100dvh; }
+
+h1, h2, h3 {
+  font-family: var(--font-serif);
+  font-weight: 650;
+  letter-spacing: -0.012em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+::selection { background: var(--mark); color: var(--mark-ink); }
+
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+
+/* Marca-texto: faixa atrás da metade de baixo do texto. */
+.hl {
+  background-image: linear-gradient(to top, var(--hl-band) 0 0.55em, transparent 0.55em);
+  padding-inline: 0.12em;
+  margin-inline: -0.12em;
+}
+
+/* O traço do glifo de conexão corre enquanto sincroniza. */
+@keyframes nexo-flow { to { stroke-dashoffset: -12; } }
+.nexo-flow line { animation: nexo-flow 0.8s linear infinite; }
+
+@keyframes nexo-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.nexo-rise { animation: nexo-rise 0.18s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nexo-flow line, .nexo-rise { animation: none; }
+  * { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+}
