@@ -3,6 +3,8 @@ import type { FormEvent } from 'react';
 import { Button, inputClass } from '../../../components/ui.tsx';
 import { errorMessage } from '../../../lib/errors.ts';
 import { showToast } from '../../../lib/toast.ts';
+import { reminders } from '../../reminders/service.ts';
+import { RemindersField } from '../../reminders/ui/RemindersField.tsx';
 import type { Occurrence } from '../domain.ts';
 import { eventToForm } from '../event-service.ts';
 import type { EventForm } from '../event-service.ts';
@@ -50,6 +52,7 @@ export function EventEditor({ target, onClose }: { target: EditorTarget | null; 
   const [scope, setScope] = useState<Scope>('all');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [offsets, setOffsets] = useState<number[]>([]);
   const occurrence = target?.kind === 'edit' ? target.occurrence : null;
   const recurring = occurrence?.recurring === true;
 
@@ -61,6 +64,7 @@ export function EventEditor({ target, onClose }: { target: EditorTarget | null; 
       return;
     }
     setError(null);
+    setOffsets([]);
     setScope(recurring ? 'one' : 'all');
     if (target.kind === 'new') setDraft(blank(target.date));
     else {
@@ -90,7 +94,14 @@ export function EventEditor({ target, onClose }: { target: EditorTarget | null; 
     setError(null);
     try {
       if (target?.kind === 'new') {
-        await agenda.createEvent({ ...draft, rule: ruleOf(draft) });
+        const created = await agenda.createEvent({ ...draft, rule: ruleOf(draft) });
+        for (const offset of offsets) {
+          try {
+            await reminders.add('event', created.id, offset);
+          } catch (e) {
+            showToast(`Evento salvo, mas um aviso não foi criado: ${errorMessage(e)}`);
+          }
+        }
       } else if (occurrence && recurring && scope === 'one') {
         await agenda.editOccurrence(occurrence.eventId, occurrence.originalStart, {
           title: draft.title, description: draft.description, location: draft.location,
@@ -235,6 +246,10 @@ export function EventEditor({ target, onClose }: { target: EditorTarget | null; 
           )}
           <label className={`${label} mt-4`} htmlFor="ev-desc">Descrição</label>
           <textarea id="ev-desc" rows={3} className={inputClass} value={draft.description ?? ''} onChange={(e) => set('description', e.target.value)} />
+
+          <div className="mt-4">
+            <RemindersField targetType="event" targetId={occurrence ? occurrence.eventId : null} draft={offsets} onDraftChange={setOffsets} />
+          </div>
 
           {error && <p role="alert" className="mt-4 text-sm font-semibold text-bad">{error}</p>}
 

@@ -3,6 +3,7 @@ import { Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { RecurrenceFields } from '../../../components/RecurrenceFields.tsx';
 import { Button, inputClass } from '../../../components/ui.tsx';
 import { db, store } from '../../../lib/app.ts';
 import { errorMessage } from '../../../lib/errors.ts';
@@ -11,6 +12,8 @@ import { useDebouncedSave } from '../../../lib/useDebouncedSave.ts';
 import { utcIsoToZoned, zonedToUtcIso } from '../../../lib/zoned.ts';
 import type { SubtaskRecord, TaskRecord, TaskStatus, TaskTagRecord } from '../../../types/records.ts';
 import { buildProjectTree, flattenTree } from '../../projects/domain.ts';
+import { taskInstant } from '../../reminders/domain.ts';
+import { RemindersField } from '../../reminders/ui/RemindersField.tsx';
 import { PRIORITY_LABEL, STATUS_LABEL } from '../domain.ts';
 import { tasks } from '../service.ts';
 import type { TaskPatch } from '../task-service.ts';
@@ -259,6 +262,19 @@ function TaskEditor({ taskId, onClose }: { taskId: string; onClose: () => void }
                 </select>
               </Field>
             </div>
+
+            <RecurrenceFields
+              idPrefix="task-rec"
+              rule={task.recurrence_rule}
+              onChange={(rule) => void save({ recurrence_rule: rule })}
+              disabledReason={task.due_date ? null : 'Dê um prazo à tarefa para ela poder se repetir. Ao concluir, a próxima nasce sozinha.'}
+            />
+
+            <RemindersField
+              targetType="task"
+              targetId={taskId}
+              disabledReason={task.status === 'done' || task.status === 'archived' ? 'Tarefa concluída não precisa de aviso.' : taskInstant(task) ? null : 'Dê um prazo ou um horário planejado à tarefa para ela poder avisar.'}
+            />
 
             <Field label="Etiquetas" htmlFor="task-tag">
               <div className="flex flex-wrap items-center gap-2">

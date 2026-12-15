@@ -1,16 +1,21 @@
-import { isDate } from '../../lib/dates.ts';
+import { addDays, diffDays, isDate } from '../../lib/dates.ts';
 import { ValidationError } from '../../lib/errors.ts';
-import { taskTagId } from '../../lib/ids.ts';
+import { nextSubtaskId, nextTaskId, reminderId, taskTagId } from '../../lib/ids.ts';
 import { changedFields, createRecord, deleteRecord, updateRecord } from '../../lib/records.ts';
 import type { RecordContext } from '../../lib/records.ts';
+import { dateInZone } from '../../lib/time.ts';
 import { isIsoDatetime } from '../../lib/validate.ts';
+import { utcIsoToZoned, zonedToUtcIso } from '../../lib/zoned.ts';
 import type { SyncStore } from '../../services/sync/store.ts';
 import type { SyncRecord } from '../../services/sync/types.ts';
-import type { ProjectRecord, SavedFilterRecord, SubtaskRecord, TagRecord, TaskRecord, TaskStatus, TaskTagRecord } from '../../types/records.ts';
+import type { ProjectRecord, ReminderRecord, SavedFilterRecord, SubtaskRecord, TagRecord, TaskRecord, TaskStatus, TaskTagRecord } from '../../types/records.ts';
 import type { TableName } from '../../types/tables.ts';
+import { RuleError, parseRule, serializeRule } from '../agenda/recurrence.ts';
 import { projectScope } from '../projects/domain.ts';
+import { taskRemindAt } from '../reminders/domain.ts';
 import { POSITION_GAP, needsRebalance, normalizeText, positionBetween } from './domain.ts';
 import type { SavedFilterDefinition } from './domain.ts';
+import { nextTaskDue } from './task-recurrence.ts';
 
 export interface NewTask {
   title: string;
@@ -21,6 +26,8 @@ export interface NewTask {
   planned_start?: string | null;
   estimated_minutes?: number | null;
   project_id?: string | null;
+  /** Repetição (RRULE). Exige prazo: a próxima tarefa nasce quando esta é concluída. */
+  recurrence_rule?: string | null;
   tagIds?: string[];
 }
 export interface TaskPatch {
@@ -55,6 +62,24 @@ function cleanTitle(raw: string): string {
   return title;
 }
 
+/** Regra em forma canônica; vazio = não repete. Regra inválida vira erro com mensagem pronta. */
+function cleanRule(raw: string | null): string | null {
+  if (raw === null || raw.trim() === '') return null;
+  try {
+    return serializeRule(parseRule(raw));
+  } catch (e) {
+    if (e instanceof RuleError) throw new ValidationError(e.message);
+    throw e;
+  }
+}
+const NEEDS_DUE = 'Uma tarefa que se repete precisa de prazo.';
+
+/** Move o horário planejado junto com o prazo, mantendo a hora do relógio no fuso do app. */
+function shiftPlanned(iso: string, days: number): string {
+  const z = utcIsoToZoned(iso);
+  return zonedToUtcIso(addDays(z.date, days), z.time);
+}
+
 /** Confere os campos simples e devolve só o que mudou, já limpo. Checagens que dependem do banco ficam no serviço. */
 function checkFields(p: TaskPatch): Partial<TaskRecord> {
   const c: Partial<TaskRecord> = {};
@@ -81,7 +106,7 @@ function checkFields(p: TaskPatch): Partial<TaskRecord> {
     if (m !== null && !(Number.isInteger(m) && m >= 1 && m <= 1440)) throw new ValidationError('A duração deve ficar entre 1 e 1440 minutos.');
     c.estimated_minutes = m;
   }
-  if (p.recurrence_rule !== undefined) c.recurrence_rule = p.recurrence_rule;
+  if (p.recurrence_rule !== undefined) c.recurrence_rule = cleanRule(p.recurrence_rule);
   if (p.status !== undefined && !STATUSES.includes(p.status)) throw new ValidationError('Status inválido.');
   return c;
 }
@@ -134,12 +159,73 @@ export function createTasksService({ store, context }: TasksServiceDeps) {
     return { ...(createRecord(ctx, { task_id: taskId, tag_id: tagId }) as TaskTagRecord), id };
   }
 
+  // ---------- tarefa que se repete ----------
+  /** Grava ou ressuscita um registro de id fixo (o mesmo em todos os aparelhos). */
+  async function upsertFixed<T extends SyncRecord>(ctx: RecordContext, table: TableName, id: string, fields: Record<string, unknown>): Promise<T> {
+    const existing = (await store.get(table, id)) as T | undefined;
+    if (existing) {
+      const record = updateRecord(ctx, existing, { ...fields, deleted_at: null } as unknown as Partial<T>);
+      return { ...record, created_at: record.updated_at }; // renasceu: volta a contar como "intocada"
+    }
+    return { ...createRecord(ctx, fields), id } as unknown as T;
+  }
+
+  /**
+   * `done` acabou de ser concluída: cria a próxima (mesmo título, prioridade, projeto, etiquetas, subtarefas desmarcadas
+   * e avisos), com o prazo seguinte da regra. O id da próxima é fixo, então dois aparelhos concluindo a mesma tarefa
+   * offline chegam à mesma próxima tarefa, e concluir de novo depois de reabrir não cria outra.
+   */
+  async function spawnNext(ctx: RecordContext, done: TaskRecord): Promise<Write[]> {
+    if (!done.recurrence_rule || !done.due_date) return [];
+    const next = nextTaskDue(done.recurrence_rule, done.due_date, dateInZone(new Date(ctx.now())));
+    if (!next) return [];
+    const id = nextTaskId(done.id);
+    const existing = (await store.get('tasks', id)) as TaskRecord | undefined;
+    if (existing && !existing.deleted_at) return [];
+    const shift = diffDays(done.due_date, next.due);
+    const task = await upsertFixed<TaskRecord>(ctx, 'tasks', id, {
+      title: done.title, description: done.description, status: 'todo', priority: done.priority,
+      due_date: next.due, planned_start: done.planned_start ? shiftPlanned(done.planned_start, shift) : null,
+      estimated_minutes: done.estimated_minutes, project_id: done.project_id,
+      position: await nextPosition('todo'), recurrence_rule: next.rule, completed_at: null,
+    });
+    const writes: Write[] = [{ table: 'tasks', record: task }];
+
+    const links = (await store.all('task_tags')) as TaskTagRecord[];
+    for (const l of live(links).filter((x) => x.task_id === done.id)) {
+      const link = linkRecord(ctx, links, id, l.tag_id);
+      if (link) writes.push({ table: 'task_tags', record: link });
+    }
+    for (const sub of live((await store.all('subtasks')) as SubtaskRecord[]).filter((x) => x.task_id === done.id)) {
+      const record = await upsertFixed<SubtaskRecord>(ctx, 'subtasks', nextSubtaskId(id, sub.id), { task_id: id, title: sub.title, done: 0, position: sub.position });
+      writes.push({ table: 'subtasks', record });
+    }
+    for (const r of live((await store.all('reminders')) as ReminderRecord[]).filter((x) => x.target_type === 'task' && x.target_id === done.id)) {
+      const remindAt = taskRemindAt(task, r.offset_minutes);
+      if (!remindAt) continue;
+      const record = await upsertFixed<ReminderRecord>(ctx, 'reminders', reminderId('task', id, r.offset_minutes), {
+        target_type: 'task', target_id: id, offset_minutes: r.offset_minutes, remind_at: remindAt, notified_at: null,
+      });
+      writes.push({ table: 'reminders', record });
+    }
+    return writes;
+  }
+
+  /** Reabrir uma tarefa concluída desfaz a próxima, se ela ainda estiver intocada (ninguém mexeu nela desde que nasceu). */
+  async function retractNext(ctx: RecordContext, reopened: TaskRecord): Promise<Write[]> {
+    if (!reopened.recurrence_rule) return [];
+    const next = (await store.get('tasks', nextTaskId(reopened.id))) as TaskRecord | undefined;
+    if (!next || next.deleted_at || next.status !== 'todo' || next.created_at !== next.updated_at) return [];
+    return [{ table: 'tasks', record: deleteRecord(ctx, next) }];
+  }
+
   // ---------- tarefas ----------
   async function createTask(input: NewTask): Promise<TaskRecord> {
     const ctx = await context();
     const status = input.status ?? 'todo';
     const fields = checkFields({ ...input, status });
     await assertProject(input.project_id);
+    if (fields.recurrence_rule && !fields.due_date) throw new ValidationError(NEEDS_DUE);
     const record = createRecord(ctx, {
       title: fields.title as string,
       description: fields.description ?? null,
@@ -150,7 +236,7 @@ export function createTasksService({ store, context }: TasksServiceDeps) {
       estimated_minutes: fields.estimated_minutes ?? null,
       project_id: input.project_id ?? null,
       position: await nextPosition(status),
-      recurrence_rule: null,
+      recurrence_rule: fields.recurrence_rule ?? null,
       completed_at: status === 'done' ? ctx.now() : null,
     }) as TaskRecord;
     const writes: Write[] = [{ table: 'tasks', record }];
@@ -178,8 +264,19 @@ export function createTasksService({ store, context }: TasksServiceDeps) {
     const effective = changedFields(current, changes);
     if (Object.keys(effective).length === 0) return current;
     const next = updateRecord(ctx, current, effective);
-    await store.write([{ table: 'tasks', record: next }]);
+    if (next.recurrence_rule && !next.due_date) throw new ValidationError(NEEDS_DUE);
+    const writes: Write[] = [{ table: 'tasks', record: next }];
+    if (effective.status === 'done') writes.push(...(await spawnNext(ctx, next)));
+    else if (current.status === 'done' && effective.status !== undefined) writes.push(...(await retractNext(ctx, current)));
+    await store.write(writes);
     return next;
+  }
+
+  /** Conclui a tarefa. Se ela se repete, devolve também a próxima. */
+  async function completeTask(id: string): Promise<{ task: TaskRecord; next: TaskRecord | null }> {
+    const task = await updateTask(id, { status: 'done' });
+    const spawned = task.recurrence_rule ? ((await store.get('tasks', nextTaskId(id))) as TaskRecord | undefined) : undefined;
+    return { task, next: spawned && !spawned.deleted_at ? spawned : null };
   }
 
   /** Kanban: coloca a tarefa em `status`, antes de `beforeId` (ou no fim da coluna se for null). */
@@ -196,6 +293,9 @@ export function createTasksService({ store, context }: TasksServiceDeps) {
     const next = column[index]?.position ?? null;
     const statusChanges: Partial<TaskRecord> =
       status === current.status ? {} : { status, completed_at: status === 'done' ? ctx.now() : null };
+    const extra: Write[] = [];
+    if (statusChanges.status === 'done') extra.push(...(await spawnNext(ctx, { ...current, ...statusChanges })));
+    else if (current.status === 'done' && statusChanges.status !== undefined) extra.push(...(await retractNext(ctx, current)));
 
     if (needsRebalance(prev, next)) {
       const order = [...column.slice(0, index), current, ...column.slice(index)];
@@ -205,11 +305,11 @@ export function createTasksService({ store, context }: TasksServiceDeps) {
         if (t.id === id) writes.push({ table: 'tasks', record: updateRecord(ctx, t, { ...statusChanges, position }) });
         else if (t.position !== position) writes.push({ table: 'tasks', record: updateRecord(ctx, t, { position }) });
       });
-      await store.write(writes);
+      await store.write([...writes, ...extra]);
       return (await store.get('tasks', id)) as TaskRecord;
     }
     const record = updateRecord(ctx, current, { ...statusChanges, position: positionBetween(prev, next) });
-    await store.write([{ table: 'tasks', record }]);
+    await store.write([{ table: 'tasks', record }, ...extra]);
     return record;
   }
 
@@ -363,7 +463,7 @@ export function createTasksService({ store, context }: TasksServiceDeps) {
   }
 
   return {
-    createTask, updateTask, moveTask, removeTask, restoreTask, convertInboxItem,
+    createTask, updateTask, completeTask, moveTask, removeTask, restoreTask, convertInboxItem,
     findOrCreateTag, addTag, removeTag,
     addSubtask, setSubtaskDone, renameSubtask, removeSubtask,
     createProject, updateProject, removeProject,

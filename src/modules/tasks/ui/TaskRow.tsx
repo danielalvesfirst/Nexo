@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check, Repeat } from 'lucide-react';
 import { formatDueLabel } from '../../../lib/dates.ts';
 import type { DueTone } from '../../../lib/dates.ts';
 import { PRIORITY_LABEL } from '../domain.ts';
@@ -35,7 +35,12 @@ export function TaskRow({ item, today, onToggle }: { item: TaskItem; today: stri
       <button type="button" onClick={() => open(task.id)} className="min-w-0 flex-1 py-3 pr-2 text-left">
         <span className={`block break-words ${done ? 'text-ink-3 line-through' : ''}`}>{task.title}</span>
         <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          {due && <span className={DUE_CLASS[due.tone]}>{due.text}</span>}
+          {due && (
+            <span className={DUE_CLASS[due.tone]}>
+              {due.text}
+              {task.recurrence_rule && <Repeat size={13} className="ml-1 inline" aria-label="Se repete" />}
+            </span>
+          )}
           {task.priority > 0 && <span className={PRIORITY_CLASS[task.priority]}>{PRIORITY_LABEL[task.priority]}</span>}
           {project && (
             <span className="inline-flex items-center gap-1.5 text-ink-3">

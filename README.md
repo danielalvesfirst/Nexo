@@ -6,7 +6,8 @@ Organização pessoal para uso próprio: funciona **sem internet** no notebook e
 - **Fase 1 (base), pronta:** login, banco local, sincronização, caixa de entrada com captura rápida, tema, PWA, exportar/importar.
 - **Fase 2, parte 1, pronta:** tarefas (lista, por prazo, por prioridade e Kanban), busca e filtros combináveis e salvos, subtarefas, etiquetas, projetos e subprojetos com progresso, e a caixa de entrada virando tarefa.
 - **Fase 2, parte 2, pronta:** agenda com visão de mês e lista do dia, eventos com hora ou de dia inteiro, eventos de vários dias, repetição (diária, semanal com dias escolhidos, mensal, anual, com intervalo e data final), e mudar, mover ou cancelar só uma data de um evento que se repete (ou "esta e as próximas").
-- **Próximas:** painel Hoje com eventos e tarefas, recorrência de tarefas e lembretes (2, parte 3), hábitos e estudos (3), extras (4).
+- **Fase 2, parte 3, pronta:** painel **Hoje** (eventos do dia, tarefas atrasadas e de hoje, caixa de entrada), **avisos** de tarefas e de eventos (na hora ou com antecedência, vários por item) e **tarefas que se repetem** (ao concluir, nasce a próxima).
+- **Próximas:** hábitos e estudos (3), extras (4).
 
 ## Requisitos
 
@@ -45,6 +46,13 @@ O Tailscale só precisa estar ligado **para sincronizar**. Depois de instalado, 
 - O servidor pode ficar desligado por dias. Quando voltar, os aparelhos se acertam sozinhos.
 - Se o servidor voltar de um backup antigo, os aparelhos percebem e reenviam o que ele perdeu.
 - Relógio errado: um aparelho com a hora mais de 10 minutos adiantada tem as alterações recusadas (para não vencer todos os conflitos). Corrija a hora do aparelho.
+
+## Avisos e tarefas que se repetem
+
+- **Avisos**: em uma tarefa ou em um evento, em **Avisos**, escolha a antecedência (na hora, 5 min, 15 min, 1 h, 1 dia...) e toque em **Adicionar aviso**. Pode haver vários por item. Tarefa precisa de prazo ou horário planejado; sem horário, ela avisa às **9h** do dia do prazo (evento de dia inteiro também). Evento que se repete avisa em cada data (datas canceladas ou movidas são respeitadas).
+- **Quando o aviso aparece**: dentro do NEXO, enquanto ele estiver aberto (verificação a cada 30 segundos e ao voltar para o app). Em **Configurações, Avisos**, ative a permissão para também receber o aviso do sistema com o app em segundo plano. **Não há push de servidor**: com o app fechado, nada avisa; ao abrir, aparecem os avisos de até 6 horas atrás, e os mais velhos são descartados em silêncio.
+- **Entre aparelhos**: o aviso já mostrado é marcado e sincroniza, então o outro aparelho não repete. Se os dois estiverem abertos e offline ao mesmo tempo, os dois podem avisar uma vez.
+- **Tarefa que se repete**: no editor da tarefa, em **Repetição** (exige prazo). Ao concluir, nasce a próxima, com mesmo título, prioridade, projeto, etiquetas, subtarefas desmarcadas e avisos, e prazo na próxima data da regra **depois do prazo e depois de hoje** (concluir com atraso não cria uma tarefa já atrasada). Com "N vezes", cada conclusão gasta uma. Reabrir (ou **Desfazer**) uma tarefa concluída remove a próxima, se ninguém mexeu nela. Concluir a mesma tarefa em dois aparelhos não duplica a próxima.
 
 ## Seus dados e backups
 
@@ -101,6 +109,11 @@ O mesmo código roda sem mudanças em um Raspberry Pi ou VPS, se um dia você qu
 14. Abra o evento, escolha **Esta e as próximas** em Excluir: a série termina no dia anterior.
 15. No celular, crie um evento, sincronize e confira que ele aparece no notebook (e o contrário), inclusive uma data cancelada.
 
+16. Em **Tarefas**, crie uma tarefa com prazo de hoje, abra-a e em **Repetição** escolha **Toda semana**. Conclua: aparece "A próxima vence em..." e a nova tarefa está na lista com o ícone de repetição. Toque em **Desfazer**: a nova some.
+17. Abra uma tarefa, dê um prazo e adicione um aviso **Na hora** (ou crie um evento para daqui a 2 minutos com aviso **Na hora**): quando a hora chegar, o aviso aparece na tela. Em **Configurações, Avisos**, ative a permissão e confira o aviso do sistema com o app em outra aba.
+18. Em **Hoje**, confira: o evento do dia aparece em **Agenda de hoje**, a tarefa vencida em **Atrasadas** e a de hoje em **Tarefas de hoje**. Toque no círculo de uma tarefa: ela sai da lista.
+19. No celular, depois de sincronizar, confira que o aviso criado no notebook aparece lá e que o aviso já mostrado em um aparelho não se repete no outro.
+
 ## Onde fica cada coisa
 
-`src/` é o app (React): `modules/<módulo>/` (`agenda/` tem a recorrência em `recurrence.ts`, a expansão em `domain.ts` e as regras de gravação em `event-service.ts`) (regras em `service`, acesso a dados em `repository`), `services/sync/` (fila, motor e Dexie), `components/`, `pages/`. `server/` é o servidor (Node + SQLite): `migrations/` em SQL, `src/sync/` (regras de gravação e pull), `test/`. O contrato da API está em `server/README.md`.
+`src/` é o app (React): `modules/<módulo>/` (`agenda/` tem a recorrência em `recurrence.ts`, a expansão em `domain.ts` e as regras de gravação em `event-service.ts`; `tasks/task-recurrence.ts` calcula a próxima tarefa; `reminders/` tem o cálculo dos disparos em `domain.ts` e as regras em `reminder-service.ts`; `today/` monta o painel Hoje) (regras em `service`, acesso a dados em `repository`), `services/sync/` (fila, motor e Dexie), `components/`, `pages/`. `server/` é o servidor (Node + SQLite): `migrations/` em SQL, `src/sync/` (regras de gravação e pull), `test/`. O contrato da API está em `server/README.md`.

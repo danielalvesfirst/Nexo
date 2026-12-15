@@ -85,3 +85,15 @@ export interface EventExceptionRecord extends SyncRecord {
   start_date: string | null;
   end_date: string | null;
 }
+
+export type ReminderTarget = 'task' | 'event';
+
+/** Aviso de uma tarefa ou de um evento. `remind_at` é o próximo disparo (UTC); `notified_at` marca que ele já foi avisado. */
+export interface ReminderRecord extends SyncRecord {
+  target_type: ReminderTarget;
+  target_id: string;
+  /** Antecedência em minutos (0 = na hora). */
+  offset_minutes: number;
+  remind_at: string;
+  notified_at: string | null;
+}

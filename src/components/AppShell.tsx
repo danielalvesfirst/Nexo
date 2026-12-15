@@ -6,6 +6,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useSyncStatus } from '../app/hooks.ts';
 import { signOut } from '../app/session-store.ts';
 import { listInbox } from '../modules/inbox/repository.ts';
+import { ReminderHost } from '../modules/reminders/ui/ReminderHost.tsx';
 import { TaskEditorHost } from '../modules/tasks/ui/TaskEditor.tsx';
 import { CaptureDialog } from './CaptureDialog.tsx';
 import { NexoMark } from './NexoMark.tsx';
@@ -190,6 +191,7 @@ export function AppShell() {
 
       <CaptureDialog open={captureOpen} onClose={() => setCaptureOpen(false)} />
       <TaskEditorHost />
+      <ReminderHost />
       <Toaster />
     </div>
   );

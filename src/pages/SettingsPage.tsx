@@ -7,6 +7,7 @@ import { ThemeSwitch } from '../components/ThemeSwitch.tsx';
 import { Button, Row, Section } from '../components/ui.tsx';
 import { store, syncService } from '../lib/app.ts';
 import { BackupSection } from '../modules/backup/ui/BackupSection.tsx';
+import { NoticePermission } from '../modules/reminders/ui/NoticePermission.tsx';
 import { formatDateTime } from '../lib/format.ts';
 import { getDeviceId } from '../services/session.ts';
 
@@ -85,6 +86,11 @@ export function SettingsPage() {
         </Section>
 
         <BackupSection />
+
+        <Section title="Avisos">
+          <p className="mb-3 text-ink-2">Os avisos de tarefas e eventos aparecem dentro do NEXO enquanto ele estiver aberto, no notebook ou no celular. Com a permissão abaixo, também aparecem como aviso do sistema quando o app está em segundo plano.</p>
+          <NoticePermission />
+        </Section>
 
         <Section title="Aparência">
           <ThemeSwitch />

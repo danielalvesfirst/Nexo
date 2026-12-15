@@ -63,3 +63,10 @@ export const goalLinkId = (goalId: string, targetType: string, targetId: string)
   uuidV5(`goal_link:${goalId}:${targetType}:${targetId}`);
 export const noteLinkId = (noteId: string, targetType: string, targetId: string) =>
   uuidV5(`note_link:${noteId}:${targetType}:${targetId}`);
+
+/** A próxima tarefa de uma tarefa que se repete: mesmo id em qualquer aparelho, então concluir offline em dois lugares não duplica. */
+export const nextTaskId = (taskId: string) => uuidV5(`task_next:${taskId}`);
+export const nextSubtaskId = (nextTaskIdValue: string, fromSubtaskId: string) => uuidV5(`task_next_subtask:${nextTaskIdValue}:${fromSubtaskId}`);
+/** Um aviso por alvo e antecedência: marcar de novo reaproveita o mesmo registro. */
+export const reminderId = (targetType: string, targetId: string, offsetMinutes: number) =>
+  uuidV5(`reminder:${targetType}:${targetId}:${offsetMinutes}`);

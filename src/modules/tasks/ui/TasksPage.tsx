@@ -12,6 +12,7 @@ import { tasks } from '../service.ts';
 import { FilterBar } from './FilterBar.tsx';
 import { KanbanBoard } from './KanbanBoard.tsx';
 import { TaskRow } from './TaskRow.tsx';
+import { toggleTask } from './toggleTask.ts';
 import { useTasksData } from './useTasksData.ts';
 
 const VIEWS: [ViewKey, string][] = [['list', 'Lista'], ['due', 'Prazo'], ['priority', 'Prioridade'], ['kanban', 'Kanban']];
@@ -64,17 +65,7 @@ export function TasksPage() {
     }
   }
 
-  async function toggle(item: TaskItem) {
-    const previous = item.task.status;
-    try {
-      await tasks.updateTask(item.task.id, { status: previous === 'done' ? 'todo' : 'done' });
-      if (previous !== 'done') {
-        showToast('Tarefa concluída.', { actionLabel: 'Desfazer', onAction: () => void tasks.updateTask(item.task.id, { status: previous }) });
-      }
-    } catch (error) {
-      showToast(errorMessage(error));
-    }
-  }
+  const toggle = (item: TaskItem) => toggleTask(item.task);
 
   async function saveCurrent(event: FormEvent) {
     event.preventDefault();
